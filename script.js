@@ -1,7 +1,6 @@
 import {
     AutoTokenizer,
     AutoModelForCausalLM,
-    Trainer,
     env,
 } from '@xenova/transformers';
 
