@@ -110,28 +110,25 @@ async function main() {
         log('Starting model fine-tuning...');
         log(`Epochs: ${NUM_EPOCHS}, Batch Size: ${BATCH_SIZE}, Learning Rate: ${LEARNING_RATE}`);
 
-        // The `Trainer` class provides a high-level API for training.
-        const trainer = new Trainer(
-            model, // The model to train
-            { // Training arguments
-                learning_rate: LEARNING_RATE,
-                num_train_epochs: NUM_EPOCHS,
-                per_device_train_batch_size: BATCH_SIZE,
-                logging_steps: 1, // Log progress every step
-            },
-            tokenizedDataset, // The prepared dataset
-        );
+        const trainingArgs = {
+            learning_rate: LEARNING_RATE,
+            num_train_epochs: NUM_EPOCHS,
+            per_device_train_batch_size: BATCH_SIZE,
+        };
 
-        // Subscribe to the trainer's progress callback to update the UI
-        trainer.add_callback('on_step_end', (args, state, control, logs) => {
-            const progress = (state.epoch + state.global_step / state.max_steps) / NUM_EPOCHS * 100;
-            const loss = logs.loss.toFixed(4);
-            log(`Training... Epoch ${Math.ceil(state.epoch)}/${NUM_EPOCHS}, Step ${state.global_step}/${state.max_steps}, Loss: ${loss}`);
-            updateProgressBar(progress);
+        const totalSteps = (Math.ceil(tokenizedDataset.input_ids.length / trainingArgs.per_device_train_batch_size)) * trainingArgs.num_train_epochs;
+
+        // Start the training process by calling `train()` directly on the model
+        await model.train(tokenizedDataset, {
+            ...trainingArgs,
+            // Add a callback to log progress and update the UI
+            callback: (logs) => {
+                const progress = (logs.step / totalSteps) * 100;
+                const loss = logs.loss.toFixed(4);
+                log(`Training... Step ${logs.step}/${totalSteps}, Loss: ${loss}`);
+                updateProgressBar(progress);
+            }
         });
-
-        // Start the training process
-        await trainer.train();
         
         log('Fine-tuning complete!');
         updateProgressBar(100);
