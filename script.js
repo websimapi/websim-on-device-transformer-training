@@ -76,8 +76,16 @@ async function main() {
         model = await AutoModelForCausalLM.from_pretrained(MODEL_NAME, {
             quantized: QUANTIZED,
             progress_callback: (progress) => {
-                log(`Loading model... ${progress.progress.toFixed(2)}%`);
-                updateProgressBar(progress.progress);
+                // The progress object can have different shapes.
+                // We check for the `progress` property to avoid errors.
+                if (progress.status === 'progress' && progress.progress) {
+                    const percentage = progress.progress.toFixed(2);
+                    log(`Loading model... ${percentage}%`);
+                    updateProgressBar(progress.progress);
+                } else {
+                    // Log other statuses like 'download' or 'done'
+                    log(`Loading model... [${progress.status}]`);
+                }
             },
         });
         
@@ -116,7 +124,7 @@ async function main() {
             {
                 // Training arguments
                 optim: 'adamw', // A popular and effective optimizer.
-                lr: LEARNING_rate,
+                lr: LEARNING_RATE,
                 epochs: NUM_EPOCHS,
                 batch_size: BATCH_SIZE,
                 
@@ -206,4 +214,3 @@ trainButton.addEventListener('click', () => {
 });
 
 generateButton.addEventListener('click', generateText);
-
