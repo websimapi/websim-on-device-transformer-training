@@ -1,6 +1,7 @@
 import {
     AutoTokenizer,
     AutoModelForCausalLM,
+    Trainer,
     env,
 } from '@xenova/transformers';
 
@@ -76,16 +77,9 @@ async function main() {
         model = await AutoModelForCausalLM.from_pretrained(MODEL_NAME, {
             quantized: QUANTIZED,
             progress_callback: (progress) => {
-                // The progress object can have different shapes.
-                // We check for the `progress` property to avoid errors.
-                if (progress.status === 'progress' && progress.progress) {
-                    const percentage = progress.progress.toFixed(2);
-                    log(`Loading model... ${percentage}%`);
-                    updateProgressBar(progress.progress);
-                } else {
-                    // Log other statuses like 'download' or 'done'
-                    log(`Loading model... [${progress.status}]`);
-                }
+                const percentage = (progress.downloaded / progress.size) * 100;
+                log(`Loading model... ${progress.file} (${percentage.toFixed(2)}%)`);
+                updateProgressBar(percentage);
             },
         });
         
@@ -116,26 +110,28 @@ async function main() {
         log('Starting model fine-tuning...');
         log(`Epochs: ${NUM_EPOCHS}, Batch Size: ${BATCH_SIZE}, Learning Rate: ${LEARNING_RATE}`);
 
-        // The `train` method is a high-level API for fine-tuning.
-        // It handles the entire training loop: forward pass, loss calculation,
-        // backpropagation, and optimizer steps.
-        await model.train(
+        // The `Trainer` class provides a high-level API for training.
+        const trainer = new Trainer(
+            model, // The model to train
+            { // Training arguments
+                learning_rate: LEARNING_RATE,
+                num_train_epochs: NUM_EPOCHS,
+                per_device_train_batch_size: BATCH_SIZE,
+                logging_steps: 1, // Log progress every step
+            },
             tokenizedDataset, // The prepared dataset
-            {
-                // Training arguments
-                optim: 'adamw', // A popular and effective optimizer.
-                lr: LEARNING_RATE,
-                epochs: NUM_EPOCHS,
-                batch_size: BATCH_SIZE,
-                
-                // Callback to monitor progress in real-time.
-                callback: (info) => {
-                    const progress = (info.epoch + info.step_progress) / NUM_EPOCHS * 100;
-                    log(`Training... Epoch ${info.epoch + 1}/${NUM_EPOCHS}, Loss: ${info.loss.toFixed(4)}`);
-                    updateProgressBar(progress);
-                },
-            }
         );
+
+        // Subscribe to the trainer's progress callback to update the UI
+        trainer.add_callback('on_step_end', (args, state, control, logs) => {
+            const progress = (state.epoch + state.global_step / state.max_steps) / NUM_EPOCHS * 100;
+            const loss = logs.loss.toFixed(4);
+            log(`Training... Epoch ${Math.ceil(state.epoch)}/${NUM_EPOCHS}, Step ${state.global_step}/${state.max_steps}, Loss: ${loss}`);
+            updateProgressBar(progress);
+        });
+
+        // Start the training process
+        await trainer.train();
         
         log('Fine-tuning complete!');
         updateProgressBar(100);
